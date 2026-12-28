@@ -3,6 +3,7 @@
 import * as bankA from "./_bank_A.js";
 import * as bankB from "./_bank_B.js";
 import * as bankC from "./_bank_C.js";
+import { TOPIC_LESSON_URL } from "./_lesson_map.js";
 
 const BANKS = {
   A: bankA,
@@ -290,29 +291,55 @@ function pickNextQuestion(session) {
 export function generateResultPayload(session, isMaxCount = false) {
   const finalLevel = abilityToLevel(session.ability);
 
-  // Group topic stats
+  // Group topic stats with difficulty tracking and short lesson URLs
+  const sessionLevel = String(session.level || "A").toUpperCase();
   const topicMap = new Map();
   for (const log of session.answers_log) {
     const key = log.topic || "general";
     if (!topicMap.has(key)) {
+      const lessonUrl = TOPIC_LESSON_URL[`${sessionLevel}:${key}`] || "";
       topicMap.set(key, {
         topic_key: key,
         topic_label: log.topic_label || key,
+        lesson_url: lessonUrl,
         total: 0,
         correct: 0,
-        wrong: 0
+        wrong: 0,
+        min_wrong_diff: null
       });
     }
     const stat = topicMap.get(key);
     stat.total += 1;
-    if (log.is_correct) stat.correct += 1;
-    else stat.wrong += 1;
+    if (log.is_correct) {
+      stat.correct += 1;
+    } else {
+      stat.wrong += 1;
+      const diff = Number(log.difficulty);
+      if (Number.isFinite(diff)) {
+        stat.min_wrong_diff = stat.min_wrong_diff === null ? diff : Math.min(stat.min_wrong_diff, diff);
+      }
+    }
   }
 
   const topicSummary = Array.from(topicMap.values());
   const weakTopics = topicSummary
-    .filter(t => t.wrong >= 1 || (t.total > 0 && t.correct / t.total < 0.6))
-    .sort((a, b) => b.wrong - a.wrong);
+    .filter(t => t.wrong >= 1)
+    .sort((a, b) => {
+      if (b.wrong !== a.wrong) return b.wrong - a.wrong;
+      const da = a.min_wrong_diff === null ? Infinity : a.min_wrong_diff;
+      const db = b.min_wrong_diff === null ? Infinity : b.min_wrong_diff;
+      return da - db;
+    });
+
+  const recommendedLessons = weakTopics.slice(0, 3).map(t => ({
+    topic_key: t.topic_key,
+    topic_label: t.topic_label,
+    lesson_name: t.topic_label,
+    lesson_url: t.lesson_url || "",
+    wrong: t.wrong,
+    total: t.total,
+    priority: t.wrong >= 2 ? "high" : "review"
+  }));
 
   return {
     ok: true,
@@ -334,6 +361,7 @@ export function generateResultPayload(session, isMaxCount = false) {
     },
     topic_summary: topicSummary,
     weak_topics: weakTopics,
-    review_topics: weakTopics
+    review_topics: weakTopics,
+    recommended_lessons: recommendedLessons
   };
 }
