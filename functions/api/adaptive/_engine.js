@@ -3,7 +3,7 @@
 import * as bankA from "./_bank_A.js";
 import * as bankB from "./_bank_B.js";
 import * as bankC from "./_bank_C.js";
-import { TOPIC_LESSON_URL } from "./_lesson_map.js";
+import { TOPIC_LESSON_LINKS, TOPIC_LESSON_URL } from "./_lesson_map.js";
 
 const BANKS = {
   A: bankA,
@@ -297,11 +297,15 @@ export function generateResultPayload(session, isMaxCount = false) {
   for (const log of session.answers_log) {
     const key = log.topic || "general";
     if (!topicMap.has(key)) {
-      const lessonUrl = TOPIC_LESSON_URL[`${sessionLevel}:${key}`] || "";
+      const fullKey = `${sessionLevel}:${key}`;
+      const links = TOPIC_LESSON_LINKS[fullKey] || {};
+      const lessonUrl = TOPIC_LESSON_URL[fullKey] || links.quiz || links.theory || "";
       topicMap.set(key, {
         topic_key: key,
         topic_label: log.topic_label || key,
         lesson_url: lessonUrl,
+        theory_url: links.theory || "",
+        quiz_url: links.quiz || "",
         total: 0,
         correct: 0,
         wrong: 0,
@@ -336,6 +340,8 @@ export function generateResultPayload(session, isMaxCount = false) {
     topic_label: t.topic_label,
     lesson_name: t.topic_label,
     lesson_url: t.lesson_url || "",
+    theory_url: t.theory_url || "",
+    quiz_url: t.quiz_url || "",
     wrong: t.wrong,
     total: t.total,
     priority: t.wrong >= 2 ? "high" : "review"
